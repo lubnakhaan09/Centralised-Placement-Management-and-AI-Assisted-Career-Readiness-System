@@ -80,6 +80,8 @@ class InterviewQuestionsRequest(APIModel):
     @model_validator(mode="after")
     def categories_allowed(self):
         allowed = {"technical", "behavioral", "project", "role_specific"}
+        if len(set(self.categories)) != len(self.categories):
+            raise ValueError("Interview question categories must be unique.")
         if not set(self.categories) <= allowed:
             raise ValueError("Categories must be technical, behavioral, project, or role_specific.")
         return self

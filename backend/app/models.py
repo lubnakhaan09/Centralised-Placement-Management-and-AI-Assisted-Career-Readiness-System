@@ -12,12 +12,41 @@ class Base(DeclarativeBase):
     pass
 
 
+class Branch(Base):
+    """Required branch columns from the canonical branches table."""
+    __tablename__ = "branches"
+
+    branch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    branch_code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    branch_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    department: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class User(Base):
+    """Required users columns needed to satisfy the canonical profile FK."""
+    __tablename__ = "users"
+
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str | None] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(20))
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class StudentProfile(Base):
     """The identity link needed from the existing student_profiles table."""
     __tablename__ = "student_profiles"
 
     student_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), unique=True, nullable=False, index=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.user_id"), unique=True, nullable=False, index=True)
+    branch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("branches.branch_id"), nullable=False)
+    enrollment_no: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 class JobRole(Base):

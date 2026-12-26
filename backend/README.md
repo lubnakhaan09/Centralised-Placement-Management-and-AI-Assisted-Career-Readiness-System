@@ -12,11 +12,12 @@ backend/.venv/Scripts/Activate.ps1
 python -m pip install -r backend/requirements.txt
 ```
 
-The checked-in base SQL schema does not include tables for persisted extracted text/sections or detailed analysis metrics. After applying the base database schema, apply the separate migration:
+The checked-in base SQL schema does not include tables for persisted extracted text/sections or detailed analysis metrics. The separate migration is required before database-backed use. Review it and only validate it against a disposable development database; this task did not apply it to any existing or production database:
 
 ```powershell
 $env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@HOST:5432/DATABASE"
-psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/migrations/001_resume_analyzer_persistence.sql
+# Use a PostgreSQL client connection string, not the SQLAlchemy driver URL.
+psql -h HOST -p 5432 -U USER -d DATABASE -v ON_ERROR_STOP=1 -f backend/migrations/001_resume_analyzer_persistence.sql
 ```
 
 Set `DATABASE_URL` and an external `RESUME_STORAGE_DIR` before starting. Resume files are stored as UUID-named PDFs under `backend/.storage/resumes` by default; deployments should use a durable, private volume and restrict access to it. File bytes are not stored in PostgreSQL.
@@ -52,7 +53,27 @@ The app listens at `http://127.0.0.1:8000`; OpenAPI documentation is at `/docs`.
 python -m pytest backend/tests -q
 ```
 
-The tests use an in-memory SQLite database and dependency overrides; they do not require PostgreSQL or a real token/AI provider.
+## Frontend startup
+
+From the repository root in a separate terminal (Node.js and npm required):
+
+```powershell
+npm install
+$env:VITE_API_BASE_URL = "http://127.0.0.1:8000"
+npm run dev
+```
+
+Open the URL printed by Vite and select Resume Analyzer. The UI requires the host application's existing CampusConnect session integration for live API requests; it cannot upload or analyze without it. For a local demonstration of the backend workflow without a host session, use the automated test command above, which uses test-only identities and mocked AI. See the final submission report for the demo sequence and limitations.
+
+The tests use an in-memory SQLite database, a test-only bearer validator in `backend/tests/auth_fakes.py`, and deterministic mocked AI responses for the workflow test. The validator is not imported by application code unless someone explicitly configures the test module as `STUDENT_TOKEN_VALIDATOR`; never use it in a deployed environment. Tests do not require PostgreSQL, a real auth service, or AI credentials. One end-to-end API test exercises upload, extraction, analysis, saved-analysis retrieval, Q&A, and interview generation through FastAPI with the test-only identity and mocked AI provider.
+
+For a disposable PostgreSQL end-to-end run, with Docker Compose v2 available and the backend virtualenv installed, run from the repository root:
+
+```powershell
+.\backend\tests\run_postgres_e2e.ps1
+```
+
+The runner generates a unique Compose project, database name, and random test-only password; publishes PostgreSQL only on a dynamically selected localhost port; loads the canonical SQL schema and then the Resume Analyzer migration; sets a test URL that the test fixture accepts only for the matching local `resume_analyzer_test_<suffix>` database/user; runs the same full suite against PostgreSQL; and tears down only that generated Compose project/volume. It does not connect to `DATABASE_URL` or remove other containers/databases. Do not modify the runner to point at a persistent or production database. PostgreSQL compatibility is verified only when this command completes successfully.
 
 ## API overview
 

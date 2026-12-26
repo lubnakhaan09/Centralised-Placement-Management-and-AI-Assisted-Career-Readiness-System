@@ -54,9 +54,12 @@ def answer_resume_question(extracted_text: str, question: str, job_description: 
         result = json.loads(_complete(system, user))
         answer = result["answer"]
         evidence = result.get("evidence", [])
-        if not isinstance(answer, str) or not isinstance(evidence, list) or not all(isinstance(item, str) for item in evidence):
+        if not isinstance(answer, str) or not answer.strip() or not isinstance(evidence, list) or not all(isinstance(item, str) for item in evidence):
             raise ValueError("unexpected answer schema")
-        return {"answer": answer, "evidence": evidence[:10]}
+        answer = answer.strip()
+        # Only return citations that are literal excerpts of the source resume.
+        verified_evidence = [item for item in evidence if item and item in extracted_text][:10]
+        return {"answer": answer, "evidence": verified_evidence}
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
         raise AIProviderError("ai_provider_invalid_output", "The configured AI provider returned an invalid answer format.") from exc
 
@@ -76,13 +79,18 @@ def generate_interview_questions(extracted_text: str, categories: list[str], cou
         allowed = set(categories)
         if not isinstance(items, list):
             raise ValueError("questions must be an array")
-        clean = []
+        clean_by_category = {category: [] for category in categories}
         for item in items:
             category, question = item["category"], item["question"]
             rationale = item.get("rationale")
-            if category not in allowed or not isinstance(question, str) or (rationale is not None and not isinstance(rationale, str)):
+            if category not in allowed or not isinstance(question, str) or not question.strip() or (rationale is not None and not isinstance(rationale, str)):
                 raise ValueError("invalid question entry")
-            clean.append({"category": category, "question": question, "rationale": rationale})
-        return clean[: len(categories) * count]
+            if len(clean_by_category[category]) < count:
+                clean_by_category[category].append(
+                    {"category": category, "question": question.strip(), "rationale": rationale}
+                )
+        if any(len(category_questions) < count for category_questions in clean_by_category.values()):
+            raise ValueError("provider returned fewer questions than requested")
+        return [question for category in categories for question in clean_by_category[category]]
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
         raise AIProviderError("ai_provider_invalid_output", "The configured AI provider returned an invalid question format.") from exc

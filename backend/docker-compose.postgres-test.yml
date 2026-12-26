@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_TEST_DB:?the test runner must generate a unique test database}
+      POSTGRES_USER: ${POSTGRES_TEST_USER:?the test runner must set the test-only user}
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:?the test runner must generate a test-only password}
+    ports:
+      - "127.0.0.1::5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    volumes:
+      - postgres-test-data:/var/lib/postgresql/data
+      - ../database/sql/placement_management_v1.sql:/schema/placement_management_v1.sql:ro
+      - ./migrations/001_resume_analyzer_persistence.sql:/schema/001_resume_analyzer_persistence.sql:ro
+
+volumes:
+  postgres-test-data:
